@@ -10,8 +10,11 @@ __pycache__/
 *.pyo
 *.pyd
 
-# Model files (large binary files - optional, remove if you want to include them)
+# Model files (ignore training-only artifacts, keep inference artifacts for deployment)
 model/*.pkl
+!model/model.pkl
+!model/vectorizer.pkl
+!model/threshold.pkl
 model/*.pt
 model/*.bin
 model/*.safetensors

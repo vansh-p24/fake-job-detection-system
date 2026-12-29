@@ -2,8 +2,11 @@ import streamlit as st
 import joblib
 import numpy as np
 import re
+from pathlib import Path
 from scipy.sparse import hstack, csr_matrix
-from utils import clean_text, extract_scam_features, SCAM_PHRASES
+from utils import clean_text, extract_scam_features
+
+MODEL_DIR = Path(__file__).resolve().parent / 'model'
 
 # -----------------------------------
 # Page Config
@@ -179,13 +182,13 @@ st.markdown("""
 
 
 # -----------------------------------
-# Load Model (fresh every time)
+# Load Model
 # -----------------------------------
-@st.cache_resource(ttl=60)  # refresh cache every 60 seconds
+@st.cache_resource
 def load_model():
-    m = joblib.load('model/model.pkl')
-    v = joblib.load('model/vectorizer.pkl')
-    t = joblib.load('model/threshold.pkl')
+    m = joblib.load(MODEL_DIR / 'model.pkl')
+    v = joblib.load(MODEL_DIR / 'vectorizer.pkl')
+    t = joblib.load(MODEL_DIR / 'threshold.pkl')
     return m, v, t
 
 model, vectorizer, threshold = load_model()

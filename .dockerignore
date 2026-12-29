@@ -1,0 +1,15 @@
+.git/
+.gitignore
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.vscode/
+.idea/
+data/
+train.py
+model/base_model.pkl
+model/shap_sample.pkl
+*.log
+.env
