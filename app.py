@@ -1,12 +1,18 @@
 import streamlit as st
 import joblib
 import numpy as np
+import os
 import re
+import hashlib
 from pathlib import Path
+import requests
 from scipy.sparse import hstack, csr_matrix
 from utils import clean_text, extract_scam_features
 
 MODEL_DIR = Path(__file__).resolve().parent / 'model'
+STT_URL = os.getenv("STT_URL", "")
+STT_KEY = os.getenv("STT_API_KEY", "")
+STT_ORIGIN = os.getenv("STT_ORIGIN", "http://3.110.168.231:8501")
 
 # -----------------------------------
 # Page Config
@@ -225,12 +231,73 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 # -----------------------------------
+# Optional Voice-to-Text Input
+# -----------------------------------
+if "job_description" not in st.session_state:
+    st.session_state["job_description"] = ""
+if "last_audio_sig" not in st.session_state:
+    st.session_state["last_audio_sig"] = None
+
+with st.expander("🎙️ Voice / Audio Input (optional) — transcribe a job posting", expanded=False):
+    if not STT_URL or not STT_KEY:
+        st.info("Voice-to-text API is not configured on this server. Paste a job description below.")
+    else:
+        lang_choice = st.selectbox(
+            "Spoken language",
+            options=[("Auto-detect", ""), ("English", "en"), ("Hindi", "hi"), ("Gujarati", "gu")],
+            format_func=lambda x: x[0],
+            key="stt_language",
+        )
+        col_mic, col_file = st.columns(2)
+        with col_mic:
+            recorded_audio = st.audio_input("Record via microphone (requires HTTPS/localhost)")
+        with col_file:
+            uploaded_audio = st.file_uploader(
+                "Or upload audio file",
+                type=["wav", "mp3", "m4a", "ogg", "webm"],
+                help="Works over plain HTTP as well as HTTPS.",
+            )
+
+        audio_obj = recorded_audio or uploaded_audio
+        if audio_obj is not None:
+            audio_bytes = audio_obj.getvalue()
+            audio_sig = f"{hashlib.sha256(audio_bytes).hexdigest()}:{lang_choice[1]}"
+            if st.session_state["last_audio_sig"] != audio_sig:
+                filename = getattr(audio_obj, "name", None) or "recording.wav"
+                mime_type = getattr(audio_obj, "type", None) or "audio/wav"
+                with st.spinner("Transcribing audio..."):
+                    try:
+                        res = requests.post(
+                            STT_URL,
+                            headers={
+                                "Authorization": f"Bearer {STT_KEY}",
+                                "Origin": STT_ORIGIN,
+                            },
+                            files={"file": (filename, audio_bytes, mime_type)},
+                            data={"language": lang_choice[1], "engine": "auto"},
+                            timeout=120,
+                        )
+                        if res.ok:
+                            transcript = res.json().get("text", "").strip()
+                            st.session_state["last_audio_sig"] = audio_sig
+                            if transcript:
+                                st.session_state["job_description"] = transcript
+                                st.success("Transcribed! Review the text below and click Analyze Job Posting.")
+                            else:
+                                st.warning("Audio was processed, but no speech text was returned.")
+                        else:
+                            st.error(f"Transcription error ({res.status_code}): {res.text[:300]}")
+                    except requests.RequestException as exc:
+                        st.error(f"Could not reach voice-to-text API: {exc}")
+
+# -----------------------------------
 # Input
 # -----------------------------------
 st.markdown("")
 user_input = st.text_area(
     "Paste a job description below to analyze",
     height=200,
+    key="job_description",
     placeholder="Paste the full job posting here — title, description, requirements, benefits..."
 )
 
